@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PaperLecture: understand any paper</title>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14324a;--mark:#ffe66d;--line:#cbd8e2}
+*{box-sizing:border-box}body{margin:0;background:#f3f7fa;color:var(--ink);font:17px/1.6 "Source Sans 3",system-ui,sans-serif}
+header{background:var(--ink);color:#fff;padding:40px 20px}header div,main{max-width:760px;margin:auto}
+h1{font:700 2.3rem/1.2 Literata,Georgia,serif;margin:0 0 8px;color:var(--mark)}header p{margin:0}
+main{padding:24px 20px}label{display:block;margin-top:16px;font-weight:600}
+input,select,textarea{font:inherit;width:100%;padding:11px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 16px}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600}
+button{font:600 1rem "Source Sans 3",sans-serif;cursor:pointer}
+#b{width:100%;margin-top:24px;padding:14px;border:0;border-radius:6px;background:var(--ink);color:#fff}#b:disabled{opacity:.55}
+#msg{font-weight:600}video,audio{width:100%;border-radius:6px}
+.part{border-top:1px solid var(--line);padding:12px 0}.part button{background:none;border:0;padding:0;color:var(--ink);text-align:left;text-decoration:underline}
+a{color:#0b5c99}footer{font-size:.9rem;margin-top:32px}
+.chips button{background:#fff;border:1px solid var(--line);border-radius:20px;padding:6px 14px;margin:8px 6px 0 0;color:var(--ink)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-top:40px}
+.steps div{background:#fff;border-top:5px solid var(--mark);border-radius:6px;padding:14px}
+</style></head><body>
+<header><div><h1>PaperLecture</h1><p>Type a topic or add a paper, and get it explained like a class.</p></div></header>
+<main><form id="f">
+<label>What do you want to learn?<input name="topic" placeholder="For example: what is time complexity"></label>
+<div class="chips">Try:
+<button type="button">What is time complexity?</button>
+<button type="button">How does photosynthesis work?</button>
+<button type="button">What caused the French Revolution?</button></div>
+<details><summary>Or use a paper or article</summary>
+<label>PDF or text file, up to 14 MB<input type="file" name="file" accept=".pdf,.txt,.md"></label>
+<label>Or paste the text<textarea name="text" rows="5"></textarea></label></details>
+<label>Anything to focus on?<input name="focus" placeholder="Optional: the algorithm, the dataset"></label>
+<div class="row">
+<label>Teaching style<select name="style"><option value="explain">Step by step</option><option value="mcq">With MCQ quiz</option><option value="short">With short questions</option></select></label>
+<label>Your level<select name="level"><option value="beginner">Beginner</option><option value="undergraduate">Undergraduate</option><option value="researcher">Researcher</option></select></label>
+<label>Length<select name="depth"><option value="short">Short</option><option value="long">Detailed</option></select></label>
+<label>Format<select name="format"><option value="video">Video</option><option value="audio">Audio only</option><option value="silent">Silent video</option></select></label>
+</div>
+<button id="b">Make my lecture</button></form>
+<p id="msg" role="status"></p><div id="out"></div>
+<section class="steps">
+<div><b>1. Ask</b><br>Type a topic or add a paper.</div>
+<div><b>2. Choose</b><br>Pick your level, style and format.</div>
+<div><b>3. Learn</b><br>Watch, listen and jump between sections.</div>
+</section>
+<footer>Lectures are made by AI and can be wrong, so check important points against the source. Text you add is sent to Google's AI service, so don't upload private work. Lectures are deleted after a few hours; download the ones you want.</footer>
+</main><script>
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
+function done(m){$('msg').textContent=m;$('b').disabled=false}
+$('f').onsubmit=async e=>{
+  e.preventDefault();$('b').disabled=true;$('out').innerHTML='';$('msg').textContent='Starting';
+  const data=new FormData(e.target);
+  try{
+    const r=await fetch('/make',{method:'POST',body:data});
+    if(r.status===413)return done('That file is over 14 MB.');
+    const j=await r.json();if(j.error)return done(j.error);
+    poll(j.job,data.get('format'));
+  }catch{done('Could not reach the server. Please try again.')}
+};
+async function poll(id,fmt){
+  let s;try{s=await(await fetch('/status/'+id)).json()}catch{return setTimeout(()=>poll(id,fmt),4000)}
+  if(s.status==='error')return done(s.error);
+  if(s.status!=='done'){$('msg').textContent=s.status+'. This can take a few minutes.';return setTimeout(()=>poll(id,fmt),3000)}
+  done('Your lecture is ready.');
+  const m=el(fmt==='audio'?'audio':'video');m.controls=true;m.src='/download/'+id;
+  const a=el('a','Download lecture');a.href=m.src;a.download=fmt==='audio'?'lecture.mp3':'lecture.mp4';
+  $('out').append(m,a,el('h2','Lecture notes'));
+  for(const n of s.notes){
+    const d=el('div','','part'),t=Math.floor(n.start),b=el('button',Math.floor(t/60)+':'+String(t%60).padStart(2,'0')+'  '+n.title);
+    b.onclick=()=>{m.currentTime=n.start;m.play();m.scrollIntoView({block:'center'})};
+    d.append(b,el('div',n.text));if(n.source)d.append(el('small','Source: '+n.source));$('out').append(d);
+  }
+  for(const u of s.links){const l=el('a','Read more: '+decodeURIComponent(u.split('/wiki/')[1]).replaceAll('_',' '));l.href=u;l.style.display='block';$('out').append(l)}
+}
+document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{document.querySelector('[name=topic]').value=b.textContent});
+</script></body></html>
