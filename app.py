@@ -274,6 +274,38 @@ def audio(job, n):
     path = (OUT / job / f"{n:03}.mp3").resolve()
     return send_file(path) if job in JOBS and path.exists() else ("Not found", 404)
 
+CHAT_LIMIT = int(os.getenv("CHAT_LIMIT", 15))  # questions per visitor per day
+CHATS = {}
+
+@app.post("/chat/<job>")
+def chat(job):
+    data = request.get_json(silent=True) or {}
+    question = str(data.get("question", "")).strip()[:500]
+    slides = JOBS.get(job, {}).get("slides")
+    if not slides:
+        return jsonify(error="This lesson has expired. Please make it again."), 404
+    if not question:
+        return jsonify(error="Type a question first."), 400
+    today = (request.remote_addr, datetime.date.today())
+    if CHATS.get(today, 0) >= CHAT_LIMIT:
+        return jsonify(error="You've used today's questions. Come back tomorrow."), 429
+    CHATS[today] = CHATS.get(today, 0) + 1
+    key = os.getenv("GEMINI_API_KEY") or (Path("key.txt").read_text().strip() if Path("key.txt").exists() else "")
+    number = data.get("slide") if isinstance(data.get("slide"), int) else 0
+    lesson = "\n".join(f"{n}. {s['title']}: {s['narration']}" for n, s in enumerate(slides, 1))
+    context = (f"LESSON:\n{lesson}\n\nThe student is on slide {number + 1}.\n"
+               f"EARLIER CHAT:\n{str(data.get('history', ''))[-3000:]}\n\nSTUDENT ASKS: {question}")
+    try:
+        reply = ask(key, {"text": context},
+            "You are a kind, patient teacher. Answer the student's last question about this lesson in under 150 words, "
+            "in plain language with an example if it helps. If they are still confused, explain it a different way. "
+            "If you are not sure, say so. Politely steer unrelated requests back to studying. "
+            'Return JSON: {"answer":"..."}')
+        return jsonify(answer=str(reply["answer"]))
+    except Exception as e:
+        print("Chat failed:", repr(e))
+        return jsonify(error="The teacher is busy. Please try again in a minute."), 503
+
 @app.get("/download/<job>")
 def download(job):
     path = JOBS.get(job, {}).get("file")

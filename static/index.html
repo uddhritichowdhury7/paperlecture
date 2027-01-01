@@ -24,6 +24,8 @@ a{color:#0b5c99}footer{font-size:.9rem;margin-top:32px}
 .quiz{background:#fff;color:var(--ink);border-radius:6px;padding:12px;margin-top:12px}
 .quiz button{display:block;width:100%;text-align:left;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
 progress{width:100%;accent-color:var(--mark)}
+.chat{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:16px}
+.chat p{white-space:pre-wrap;margin:8px 0}.chat .me{font-weight:600}.chat button{margin-top:8px;padding:10px 20px}
 </style></head><body>
 <header><div><h1>PaperLecture</h1><p>Type a topic or add a paper, and get it explained like a class.</p></div></header>
 <main><form id="f">
@@ -128,6 +130,25 @@ function play(id,s){
     const save=el('a','Download revision sheet');save.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));save.download='revision.txt';
     box.append(save);nav.after(box);
   }
+  const chat=el('div','','chat'),log=el('div'),input=el('input'),send=el('button','Ask');
+  let history='';
+  log.setAttribute('aria-live','polite');input.maxLength=500;input.placeholder="What didn't you understand?";
+  input.setAttribute('aria-label','Your question for the teacher');
+  input.onfocus=()=>a.pause();
+  async function askTeacher(){
+    const q=input.value.trim();if(!q||send.disabled)return;
+    send.disabled=true;input.value='';
+    const reply=el('p','Thinking...');log.append(el('p','You: '+q,'me'),reply);
+    try{
+      const r=await fetch('/chat/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,slide:i,history})});
+      const j=await r.json();
+      if(j.answer){reply.textContent='Teacher: '+j.answer;history+='Student: '+q+'\nTeacher: '+j.answer+'\n'}
+      else{reply.textContent=j.error;input.value=q}
+    }catch{reply.textContent='Could not reach the teacher. Please try again.';input.value=q}
+    send.disabled=false;
+  }
+  send.onclick=askTeacher;input.onkeydown=e=>{if(e.key==='Enter')askTeacher()};
+  chat.append(el('b','Ask the teacher'),log,input,send);nav.after(chat);
   show(0,false);
 }
 </script></body></html>
