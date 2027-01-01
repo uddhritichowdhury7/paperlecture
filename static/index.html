@@ -21,6 +21,9 @@ a{color:#0b5c99}footer{font-size:.9rem;margin-top:32px}
 .stage{background:var(--ink);color:#fff;border-radius:8px;padding:20px;min-height:280px}
 .stage h2{color:var(--mark);margin-top:0;font-family:Literata,serif}.stage .ex{background:#ffffff18;padding:10px;border-radius:6px}
 .nav{display:flex;gap:8px;margin:8px 0}.nav button{flex:1;padding:10px}
+.quiz{background:#fff;color:var(--ink);border-radius:6px;padding:12px;margin-top:12px}
+.quiz button{display:block;width:100%;text-align:left;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+progress{width:100%;accent-color:var(--mark)}
 </style></head><body>
 <header><div><h1>PaperLecture</h1><p>Type a topic or add a paper, and get it explained like a class.</p></div></header>
 <main><form id="f">
@@ -36,7 +39,7 @@ a{color:#0b5c99}footer{font-size:.9rem;margin-top:32px}
 <div class="row">
 <label>Teaching style<select name="style"><option value="explain">Step by step</option><option value="mcq">With MCQ quiz</option><option value="short">With short questions</option></select></label>
 <label>Your level<select name="level"><option value="beginner">Beginner</option><option value="undergraduate">Undergraduate</option><option value="researcher">Researcher</option></select></label>
-<label>Length<select name="depth"><option value="short">Short</option><option value="long">Detailed</option></select></label>
+<label>Length<select name="depth"><option value="short">Short</option><option value="tiny">I have 3 minutes</option><option value="long">Detailed</option></select></label>
 <label>Format<select name="format"><option value="player">Quick lesson (fastest)</option><option value="video">Video</option><option value="audio">Audio only</option><option value="silent">Silent video</option></select></label>
 </div>
 <button id="b">Make my lecture</button></form>
@@ -80,7 +83,24 @@ async function poll(id,fmt){
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{document.querySelector('[name=topic]').value=b.textContent});
 function play(id,s){
   const stage=el('div','','stage'),a=el('audio'),nav=el('div','','nav'),prev=el('button','Back'),next=el('button','Next');
-  a.controls=true;let i=0;
+  a.controls=true;let i=0,streak=0,quiz=null;
+  const passed=new Set();
+  function ask(x,n){
+    const c=x.check;
+    if(!c||!Array.isArray(c.options)||!c.options[c.answer]||passed.has(n))return null;
+    const box=el('div','','quiz'),note=el('p');note.setAttribute('role','status');
+    box.append(el('b','Quick check: '+c.question));
+    c.options.map((t,k)=>[t,k]).sort(()=>Math.random()-.5).forEach(([t,k])=>{
+      const b=el('button',t);
+      b.onclick=()=>{
+        if(passed.has(n))return;
+        if(k===c.answer){passed.add(n);streak++;note.textContent='Correct! '+streak+' in a row. Press Next.'}
+        else{streak=0;b.disabled=true;note.textContent='Not yet. Think of it this way: '+(c.again||x.narration)+' Now try again.'}
+      };
+      box.append(b);
+    });
+    box.append(note);return box;
+  }
   function show(n,go){
     i=n;const x=s.slides[i],ul=el('ul');
     (x.bullets||[]).forEach(b=>ul.append(el('li',b)));
@@ -88,15 +108,26 @@ function play(id,s){
     if(x.flow&&x.flow.length)stage.append(el('p',x.flow.join('  \u2192  ')));
     if(x.example)stage.append(el('p','Example: '+x.example,'ex'));
     if(x.takeaway)stage.append(el('p','Remember: '+x.takeaway));
+    const bar=el('progress');bar.max=s.slides.length;bar.value=i+1;stage.prepend(bar);
+    quiz=ask(x,i);if(quiz)stage.append(quiz);
     a.src='/audio/'+id+'/'+(i+1);if(go)a.play().catch(()=>{});
     prev.disabled=i===0;next.disabled=i===s.slides.length-1;
   }
-  a.onended=()=>{if(i<s.slides.length-1)show(i+1,true)};
+  a.onended=()=>{if(quiz&&!passed.has(i))return quiz.scrollIntoView({block:'center'});if(i<s.slides.length-1)show(i+1,true)};
   prev.onclick=()=>show(i-1,true);next.onclick=()=>show(i+1,true);
   nav.append(prev,next);$('out').append(stage,a,nav,el('h2','Lecture notes'));
   s.slides.forEach((x,n)=>{const d=el('div','','part'),b=el('button',(n+1)+'. '+x.title);
     b.onclick=()=>{show(n,true);stage.scrollIntoView()};d.append(b,el('div',x.narration));$('out').append(d)});
   (s.links||[]).forEach(u=>{const l=el('a','Read more: '+decodeURIComponent(u.split('/wiki/')[1]).replaceAll('_',' '));l.href=u;l.style.display='block';$('out').append(l)});
+  const r=s.slides[s.slides.length-1].revision;
+  if(r){
+    const box=el('section'),points=r.points||[],qs=r.questions||[],ul=el('ul');
+    points.forEach(p=>ul.append(el('li',p)));box.append(el('h2','Revision sheet'),ul);
+    qs.forEach(q=>{const d=el('details');d.append(el('summary',q.q),el('p',q.a));box.append(d)});
+    const text=['REVISION SHEET',...points.map(p=>'- '+p),'',...qs.map(q=>'Q: '+q.q+'\nA: '+q.a)].join('\n');
+    const save=el('a','Download revision sheet');save.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));save.download='revision.txt';
+    box.append(save);nav.after(box);
+  }
   show(0,false);
 }
 </script></body></html>
