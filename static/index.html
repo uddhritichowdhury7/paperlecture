@@ -58,7 +58,7 @@ const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textCont
 function done(m){$('msg').textContent=m;$('b').disabled=false}
 $('f').onsubmit=async e=>{
   e.preventDefault();$('b').disabled=true;$('out').innerHTML='';$('msg').textContent='Starting';
-  const data=new FormData(e.target);
+  const data=new FormData(e.target);data.append('profile',memory.start(data.get('topic')));
   try{
     const r=await fetch('/make',{method:'POST',body:data});
     if(r.status===413)return done('That file is over 14 MB.');
@@ -83,6 +83,36 @@ async function poll(id,fmt){
   for(const u of s.links){const l=el('a','Read more: '+decodeURIComponent(u.split('/wiki/')[1]).replaceAll('_',' '));l.href=u;l.style.display='block';$('out').append(l)}
 }
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{document.querySelector('[name=topic]').value=b.textContent});
+const memory=(()=>{
+  const styles={example:'teach mainly through worked examples',analogy:'teach mainly through everyday analogies',steps:'teach in very small numbered steps',why:'start each idea with why it is needed'};
+  const blank=()=>({scores:{},weak:[],topics:[],asked:[],style:'example'});
+  let m=blank();
+  try{m={...m,...JSON.parse(localStorage.getItem('learner'))}}catch{}
+  const save=()=>{try{localStorage.setItem('learner',JSON.stringify(m))}catch{}};
+  const keep=(list,v,max)=>[...list.filter(x=>x!==v),v].slice(-max);
+  const score=k=>{const s=m.scores[k]||{right:0,tries:0};return (s.right+1)/(s.tries+2)};
+  const text=()=>'Preferred method: '+styles[m.style]+'. Struggled with: '+(m.weak.join('; ')||'nothing yet')+'. Studied before: '+(m.topics.join('; ')||'nothing yet')+'. Recent questions: '+(m.asked.join('; ')||'none')+'.';
+  return {text,
+    start(topic){
+      const names=Object.keys(styles);
+      m.style=Math.random()<0.2?names[Math.floor(Math.random()*names.length)]:names.sort((a,b)=>score(b)-score(a))[0];
+      const note=text();if(topic)m.topics=keep(m.topics,topic.slice(0,60),8);save();return note;
+    },
+    answer(title,right){
+      const s=m.scores[m.style]||(m.scores[m.style]={right:0,tries:0});s.tries++;if(right)s.right++;
+      m.weak=right?m.weak.filter(x=>x!==title):keep(m.weak,title,6);save();
+    },
+    asked(q){m.asked=keep(m.asked,q.slice(0,80),4);save()},
+    forget(){m=blank();try{localStorage.removeItem('learner')}catch{}}
+  };
+})();
+{
+  const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p'),b=document.createElement('button');
+  s.textContent='What PaperLecture remembers about me';b.type='button';b.textContent='Forget me';
+  d.ontoggle=()=>{p.textContent=memory.text()+' This is saved in this browser and sent to the AI when you make a lesson or ask a question.'};
+  b.onclick=()=>{memory.forget();d.ontoggle()};
+  d.append(s,p,b);document.querySelector('footer').before(d);
+}
 function play(id,s){
   const stage=el('div','','stage'),a=el('audio'),nav=el('div','','nav'),prev=el('button','Back'),next=el('button','Next');
   a.controls=true;let i=0,streak=0,quiz=null;
@@ -96,6 +126,7 @@ function play(id,s){
       const b=el('button',t);
       b.onclick=()=>{
         if(passed.has(n))return;
+        if(!box.dataset.tried){box.dataset.tried=1;memory.answer(x.title,k===c.answer)}
         if(k===c.answer){passed.add(n);streak++;note.textContent='Correct! '+streak+' in a row. Press Next.'}
         else{streak=0;b.disabled=true;note.textContent='Not yet. Think of it this way: '+(c.again||x.narration)+' Now try again.'}
       };
@@ -138,9 +169,9 @@ function play(id,s){
   async function askTeacher(){
     const q=input.value.trim();if(!q||send.disabled)return;
     send.disabled=true;input.value='';
-    const reply=el('p','Thinking...');log.append(el('p','You: '+q,'me'),reply);
+    memory.asked(q);const reply=el('p','Thinking...');log.append(el('p','You: '+q,'me'),reply);
     try{
-      const r=await fetch('/chat/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,slide:i,history})});
+      const r=await fetch('/chat/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,slide:i,history,profile:memory.text()})});
       const j=await r.json();
       if(j.answer){reply.textContent='Teacher: '+j.answer;history+='Student: '+q+'\nTeacher: '+j.answer+'\n'}
       else{reply.textContent=j.error;input.value=q}
