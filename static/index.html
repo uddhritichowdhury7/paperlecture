@@ -18,6 +18,9 @@ a{color:#0b5c99}footer{font-size:.9rem;margin-top:32px}
 .chips button{background:#fff;border:1px solid var(--line);border-radius:20px;padding:6px 14px;margin:8px 6px 0 0;color:var(--ink)}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-top:40px}
 .steps div{background:#fff;border-top:5px solid var(--mark);border-radius:6px;padding:14px}
+.stage{background:var(--ink);color:#fff;border-radius:8px;padding:20px;min-height:280px}
+.stage h2{color:var(--mark);margin-top:0;font-family:Literata,serif}.stage .ex{background:#ffffff18;padding:10px;border-radius:6px}
+.nav{display:flex;gap:8px;margin:8px 0}.nav button{flex:1;padding:10px}
 </style></head><body>
 <header><div><h1>PaperLecture</h1><p>Type a topic or add a paper, and get it explained like a class.</p></div></header>
 <main><form id="f">
@@ -34,7 +37,7 @@ a{color:#0b5c99}footer{font-size:.9rem;margin-top:32px}
 <label>Teaching style<select name="style"><option value="explain">Step by step</option><option value="mcq">With MCQ quiz</option><option value="short">With short questions</option></select></label>
 <label>Your level<select name="level"><option value="beginner">Beginner</option><option value="undergraduate">Undergraduate</option><option value="researcher">Researcher</option></select></label>
 <label>Length<select name="depth"><option value="short">Short</option><option value="long">Detailed</option></select></label>
-<label>Format<select name="format"><option value="video">Video</option><option value="audio">Audio only</option><option value="silent">Silent video</option></select></label>
+<label>Format<select name="format"><option value="player">Quick lesson (fastest)</option><option value="video">Video</option><option value="audio">Audio only</option><option value="silent">Silent video</option></select></label>
 </div>
 <button id="b">Make my lecture</button></form>
 <p id="msg" role="status"></p><div id="out"></div>
@@ -63,6 +66,7 @@ async function poll(id,fmt){
   if(s.status==='error')return done(s.error);
   if(s.status!=='done'){$('msg').textContent=s.status+'. This can take a few minutes.';return setTimeout(()=>poll(id,fmt),3000)}
   done('Your lecture is ready.');
+  if(fmt==='player')return play(id,s);
   const m=el(fmt==='audio'?'audio':'video');m.controls=true;m.src='/download/'+id;
   const a=el('a','Download lecture');a.href=m.src;a.download=fmt==='audio'?'lecture.mp3':'lecture.mp4';
   $('out').append(m,a,el('h2','Lecture notes'));
@@ -74,4 +78,25 @@ async function poll(id,fmt){
   for(const u of s.links){const l=el('a','Read more: '+decodeURIComponent(u.split('/wiki/')[1]).replaceAll('_',' '));l.href=u;l.style.display='block';$('out').append(l)}
 }
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{document.querySelector('[name=topic]').value=b.textContent});
+function play(id,s){
+  const stage=el('div','','stage'),a=el('audio'),nav=el('div','','nav'),prev=el('button','Back'),next=el('button','Next');
+  a.controls=true;let i=0;
+  function show(n,go){
+    i=n;const x=s.slides[i],ul=el('ul');
+    (x.bullets||[]).forEach(b=>ul.append(el('li',b)));
+    stage.replaceChildren(el('small',(i+1)+' of '+s.slides.length),el('h2',x.title),ul);
+    if(x.flow&&x.flow.length)stage.append(el('p',x.flow.join('  \u2192  ')));
+    if(x.example)stage.append(el('p','Example: '+x.example,'ex'));
+    if(x.takeaway)stage.append(el('p','Remember: '+x.takeaway));
+    a.src='/audio/'+id+'/'+(i+1);if(go)a.play().catch(()=>{});
+    prev.disabled=i===0;next.disabled=i===s.slides.length-1;
+  }
+  a.onended=()=>{if(i<s.slides.length-1)show(i+1,true)};
+  prev.onclick=()=>show(i-1,true);next.onclick=()=>show(i+1,true);
+  nav.append(prev,next);$('out').append(stage,a,nav,el('h2','Lecture notes'));
+  s.slides.forEach((x,n)=>{const d=el('div','','part'),b=el('button',(n+1)+'. '+x.title);
+    b.onclick=()=>{show(n,true);stage.scrollIntoView()};d.append(b,el('div',x.narration));$('out').append(d)});
+  (s.links||[]).forEach(u=>{const l=el('a','Read more: '+decodeURIComponent(u.split('/wiki/')[1]).replaceAll('_',' '));l.href=u;l.style.display='block';$('out').append(l)});
+  show(0,false);
+}
 </script></body></html>
