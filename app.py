@@ -11,7 +11,7 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 JOBS = {}
 DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", 3))   # lectures per visitor per day
 USED = {}
-SLOTS = threading.Semaphore(2)                    # lectures built at the same time
+SLOTS = threading.Semaphore(1)                    # lectures built at the same time
 
 def clean_old(hours=6):
     for d in OUT.iterdir():
@@ -201,8 +201,7 @@ def build(job, key, part, style, focus, level, depth, fmt):
             png, mp4 = d / f"{i:03}.png", d / f"{i:03}.mp4"
             draw_slide(s, i, len(slides), png)
             ffmpeg("-loop", "1", "-framerate", "10", "-i", png, "-i", mp3,
-                   "-c:v", "libx264", "-tune", "stillimage", "-pix_fmt", "yuv420p",
-                   "-c:a", "aac", "-shortest", mp4)
+                   "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-tune", "stillimage", "-pix_fmt", "yuv420p",                   "-c:a", "aac", "-shortest", mp4)
             files.append(mp4)
         out = d / ("lecture.mp3" if fmt == "audio" else "lecture.mp4")
         join(files, out, "-c:v", "copy", "-an") if fmt == "silent" else join(files, out, "-c", "copy")
